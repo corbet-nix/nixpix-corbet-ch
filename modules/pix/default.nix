@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# modules/pix: the pictures drive on one physical host, declared. `nixosModules.pix` and `systemManagerModules.pix` are THIS file: nothing in it
-# exists on NixOS only (a plain `systemd.services` entry, `environment.etc`, `environment.systemPackages`, `assertions`), so a NixOS host and an
-# Arch desktop managed by system-manager read the same options and get the same units.
+# modules/pix: the pictures drive on one physical host, declared. `nixosModules.pix` and `systemManagerModules.pix` are THIS file: what it sets is on both
+# planes (a plain `systemd.services` entry, `environment.etc`, `environment.systemPackages`, `assertions`), so a NixOS host and an Arch desktop managed by
+# system-manager read the same options and get the same units. The one exception is declared by the option's existence: the setuid `fusermount3` wrapper
+# (`security.wrappers`, NixOS only) when the drive uses the NixOS wrapper path.
 #
 # EVERYTHING IS OFF until a host sets `pix.enable`. With it off the module declares options and nothing else: no unit, no file, no package.
 #
@@ -48,6 +49,7 @@
 {
   config,
   lib,
+  options,
   pkgs,
   ...
 }:
@@ -397,7 +399,26 @@ in
     (lib.mkIf cfg.enable {
       environment.systemPackages = [ cfg.package ];
       environment.etc.${etcName}.source = cfg.declaration;
+      assertions = [
+        {
+          assertion = builtins.pathExists cfg.declaration;
+          message = "pix.declaration: ${toString cfg.declaration} does not exist; the declaration is written first";
+        }
+      ];
     })
+
+    # THE SETUID fusermount3 where the host is NixOS and the drive uses the NixOS wrapper path (the option's default): the FUSE mount is made by it. The option `security.wrappers`
+    # exists on NixOS only; `options` does not depend on `config`, so asking for it here cannot recurse. A distro host (system-manager) names its own fusermount3 and gets none.
+    (lib.optionalAttrs (options ? security && options.security ? wrappers) (
+      lib.mkIf (cfg.enable && d.enable && d.fusermount3 == "${config.security.wrapperDir}/fusermount3") {
+        security.wrappers.fusermount3 = {
+          setuid = true;
+          owner = "root";
+          group = "root";
+          source = "${lib.getBin pkgs.fuse3}/bin/fusermount3";
+        };
+      }
+    ))
 
     # THE DRIVE
     (lib.mkIf (cfg.enable && d.enable) {

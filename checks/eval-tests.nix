@@ -249,6 +249,43 @@ in
   "nixos: ... and that comparison is not vacuous: the same system with pix on is a different one" =
     plain != on.config.system.build.toplevel.drvPath;
 
+  # ── the setuid fusermount3 wrapper and the declaration's existence ──────────────────────────────────────────────────────────────────
+  "nixos: the drive on the NixOS wrapper path declares the setuid fusermount3 wrapper" =
+    on.config.security.wrappers.fusermount3.setuid
+    && on.config.security.wrappers.fusermount3.owner == "root"
+    && on.config.security.wrappers.fusermount3.group == "root"
+    && on.config.security.wrappers.fusermount3.source == "${lib.getBin on.pkgs.fuse3}/bin/fusermount3";
+  "nixos: a distro's own fusermount3 path gets no wrapper" =
+    !(
+      (nixos [
+        base
+        { pix.drive.fusermount3 = "/usr/bin/fusermount3"; }
+      ]).config.security.wrappers
+        ? fusermount3
+    );
+  "nixos: the command line alone (drive off) declares no wrapper" =
+    !(
+      (nixos [
+        base
+        { pix.drive.enable = lib.mkForce false; }
+      ]).config.security.wrappers
+        ? fusermount3
+    );
+  "refused: a declaration that does not exist (NixOS)" = lib.any (has "does not exist") (
+    failing (nixos [
+      base
+      { pix.declaration = lib.mkForce /nonexistent/tree.toml; }
+    ])
+  );
+  "refused: a declaration that does not exist (system-manager)" = lib.any (has "does not exist") (
+    failing (arch [
+      base
+      { pix.declaration = lib.mkForce /nonexistent/tree.toml; }
+    ])
+  );
+  "arch: the same module sets no wrapper and fails nothing for an existing declaration" =
+    failing archOn == [ ];
+
   # ── the refusals ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   "refused: a sandbox option on the drive's unit" = lib.any (has "PrivateTmp") (
     failing (nixos [
