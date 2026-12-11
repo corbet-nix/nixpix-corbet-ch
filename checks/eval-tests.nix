@@ -374,9 +374,13 @@ in
       ];
     in
     lib.elem "/usr" distro.config.systemd.services.pix.path
-    &&
-      distro.config.systemd.services.pix.serviceConfig.ExecStopPost
-      == "-/usr/bin/fusermount3 -uz /home/alice/images";
+    && has "/usr/bin/fusermount3 /home/alice/images" distro.config.systemd.services.pix.serviceConfig.ExecStopPost;
+  "nixos: the stop detaches only a mount point the mount table still lists" =
+    let
+      stop = on.config.systemd.services.pix.serviceConfig.ExecStopPost;
+    in
+    lib.hasPrefix "-/nix/store/" (builtins.unsafeDiscardStringContext stop)
+    && has "/run/wrappers/bin/fusermount3 /home/alice/images" stop;
   "arch: with pix.enable off nothing is declared" =
     archOff.config.systemd.services == { }
     && archOff.config.systemd.paths == { }

@@ -159,6 +159,23 @@ let
     [ -d ${lib.escapeShellArg d.mountPoint} ] || install -d -o ${d.user} -g ${d.group} -m 0755 ${lib.escapeShellArg d.mountPoint}
   '';
 
+  # the drive's stop (a leading `-` in the unit: its failure is ignored): detach the mount point only while the MOUNT TABLE still lists it. A clean stop has unmounted it already, and a
+  # second `fusermount3 -u` would log "entry ... not found in /etc/mtab". The test reads /proc/self/mountinfo and not `mountpoint -q`: that stats the folder, and a dead FUSE mount (what
+  # a crash leaves, and what this step exists for) answers a stat with an error, so it would be skipped. The table writes space, tab, newline and backslash as octal escapes.
+  # $1 fusermount3, $2 the mount point; PIX_MOUNTINFO is for the tests only.
+  detach = pkgs.writeShellScript "pix-detach" ''
+    set -u
+    point=$2
+    point=''${point//\\/\\134}
+    point=''${point// /\\040}
+    point=''${point//$'\t'/\\011}
+    point=''${point//$'\n'/\\012}
+    while read -r _ _ _ _ listed _; do
+      [ "$listed" = "$point" ] && exec "$1" -uz "$2"
+    done < "''${PIX_MOUNTINFO:-/proc/self/mountinfo}"
+    exit 0
+  '';
+
   # the drive's user: the configuration as declared at every start, and the credential in the drive's own format
   prepare = pkgs.writeShellScript "pix-prepare" ''
     set -euo pipefail
@@ -492,14 +509,8 @@ in
             "${prepare}"
           ];
           ExecStart = "${cfg.package}/bin/immich-mount daemon";
-          # SIGTERM unmounts cleanly (the daemon's own handler); after a crash a dead mount is detached here so the next start finds the folder
-          ExecStopPost = "-${
-            lib.concatMapStringsSep " " lib.escapeShellArg [
-              d.fusermount3
-              "-uz"
-              d.mountPoint
-            ]
-          }";
+          # SIGTERM unmounts cleanly (the daemon's own handler) and then there is nothing to detach; after a crash a dead mount is detached here so the next start finds the folder
+          ExecStopPost = "-${detach} ${lib.escapeShellArg d.fusermount3} ${lib.escapeShellArg d.mountPoint}";
           Restart = "on-failure";
           RestartSec = 10;
           # 75: the program was replaced by an upgrade and the daemon left once idle so that the new one starts
