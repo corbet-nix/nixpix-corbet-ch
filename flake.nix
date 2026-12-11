@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+{
+  description = "nixpix: the pictures drive. The cimx package (an Immich library shown as a folder tree, and its command line), the drive as a systemd unit for NixOS and for distro hosts managed by system-manager, a status reporter, and the keeper's socket-activated helper as a separate module. Declared once per physical host.";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+    # The source of the package, locked here and only here: packages.<system>.cimx builds exactly this revision from its committed Cargo.lock.
+    # Not a flake (the repository has none); it moves with `nix flake update cimx-src`.
+    cimx-src = {
+      url = "git+https://git.corbet.ch/corbet-libre/cimx.git";
+      flake = false;
+    };
+  };
+
+  outputs =
+    {
+      self,
+      nixpkgs,
+      cimx-src,
+    }:
+    let
+      lib = nixpkgs.lib;
+      # x86_64-linux only, and narrow on purpose: every host that takes the drive, the command line or the keeper's helper is x86_64, and a
+      # declared platform nobody builds on is a platform `nix flake check` would skip while exiting 0.
+      systems = [ "x86_64-linux" ];
+      forAllSystems = lib.genAttrs systems;
+      pkgsFor = system: nixpkgs.legacyPackages.${system};
+
+      # A module of this repository with its package option defaulted to the build of this flake, so a consumer that does not name a package
+      # gets exactly the revision locked here. `lib.mkDefault` leaves a consumer free to pass its own.
+      withPackage =
+        option: module:
+        { pkgs, lib, ... }:
+        {
+          imports = [ module ];
+          config = lib.setAttrByPath option (
+            lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.cimx
+          );
+        };
+    in
+    {
+      packages = forAllSystems (system: {
+        cimx = (pkgsFor system).callPackage ./pkgs/cimx { src = cimx-src; };
+        default = self.packages.${system}.cimx;
+      });
+
+      # THE HOST PLANE. One file serves NixOS and the system-manager hosts (the Arch desktops): nothing in it exists on NixOS only. What it
+      # declares: the cimx command line, the declaration, the drive (a FUSE mount of the library as one folder tree), the status reporter.
+      # Everything is off until a host sets `pix.enable`; see modules/pix/default.nix for the design.
+      nixosModules.pix = withPackage [ "pix" "package" ] ./modules/pix;
+      nixosModules.default = self.nixosModules.pix;
+      systemManagerModules.pix = withPackage [ "pix" "package" ] ./modules/pix;
+      systemManagerModules.default = self.systemManagerModules.pix;
+
+      # THE FRANKFURT SIDE, a module of its own. The keeper's helper: `cimx keep --serve` woken by a socket, ending when idle. Unit text only; no
+      # host composes it until the owner enables it. See modules/keeper/default.nix.
+      nixosModules.keeper = withPackage [ "pix" "keeper" "package" ] ./modules/keeper;
+      systemManagerModules.keeper = withPackage [ "pix" "keeper" "package" ] ./modules/keeper;
+
+      checks = forAllSystems (
+        system:
+        import ./checks {
+          pkgs = pkgsFor system;
+          inherit
+            lib
+            system
+            self
+            nixpkgs
+            cimx-src
+            ;
+        }
+      );
+
+      formatter = forAllSystems (system: (pkgsFor system).nixfmt-rfc-style);
+    };
+}

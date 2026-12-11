@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Shared ccid runner; coverage selectors are explicit.
+schema = 1
+project = "nixpix"
+
+[checks.native]
+kind = "nix"
+mode = "native"
+
+[checks.eval]
+kind = "nix"
+mode = "eval"
+
+[checks.list]
+kind = "nix"
+mode = "list"
+
+[checks.all-systems]
+kind = "nix"
+mode = "all-systems"
+
+[render]
+render_schema = 3
+[jobs.verify]
+scheduler = "forgejo"
+runs_on = "linux"
+checks = ["native", "list", "all-systems"]
+workflow = "ci"
+command = ["bash", ".ci/run-cached.sh"]

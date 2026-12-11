@@ -1,0 +1,44 @@
+{
+  "nodes": {
+    "cimx-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796989730,
+        "narHash": "sha256-myAKCol29Xkhi8E/tvoTY3lJYLAAM/HDIFG9Wt4N74w=",
+        "ref": "refs/heads/main",
+        "rev": "72207effc53b327bd03ef93607671981f1e43acf",
+        "revCount": 220,
+        "type": "git",
+        "url": "https://git.corbet.ch/corbet-libre/cimx.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://git.corbet.ch/corbet-libre/cimx.git"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1789632929,
+        "narHash": "sha256-RjR8AyvGlWuw16XRj7C1YDEw4E27ciuyPeB2nDMzgTU=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "a32edd7654519351e48e80372a928df336394670",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "cimx-src": "cimx-src",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
