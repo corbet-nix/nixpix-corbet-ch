@@ -26,11 +26,11 @@ let
     renames = false;
     secrets = {
       gallery = {
-        name = "keeperapp-gallery";
-        field = "api-key";
+        name = "gallerykey";
+        field = "apikey";
       };
       workers = {
-        name = "keeperapp-workers";
+        name = "workersai";
         accountField = "CLOUDFLARE_ACCOUNT_ID";
         tokenField = "WORKERS_AI_TOKEN";
       };
@@ -69,7 +69,7 @@ let
     "pod: runs the helper as the brief says" =
       lib.hasInfix "keep --serve --idle 0 --listen 0.0.0.0:8080 --describe /var/lib/cimx" argsText
       && lib.hasInfix "--server https://gallery.gallery.svc.cluster.local:5443" argsText
-      && lib.hasInfix "--key-file /work/api-key" argsText
+      && lib.hasInfix "--key-file /work/apikey" argsText
       && lib.hasInfix "--declaration /etc/cimx/tree.toml" argsText;
     "pod: never ends by idleness (a service nothing wakes on demand)" =
       lib.hasInfix "--idle 0" argsText;
@@ -85,7 +85,7 @@ let
     "pod: the describing endpoint's two values come from the secret, not from the manifest" =
       lib.elem "CLOUDFLARE_ACCOUNT_ID" envNames
       && lib.elem "WORKERS_AI_TOKEN" envNames
-      && lib.all (e: e ? valueFrom -> e.valueFrom.secretKeyRef.name == "keeperapp-workers") main.env;
+      && lib.all (e: e ? valueFrom -> e.valueFrom.secretKeyRef.name == "workersai") main.env;
     "pod: without describing there is no endpoint value and no second secret" =
       let
         p = lib.head (lib.head plain.files."deployment.yaml").spec.template.spec.containers;
@@ -110,10 +110,10 @@ let
         script = lib.elemAt init.command 2;
       in
       lib.hasInfix "umask 077" script
-      && lib.hasInfix "cp /secret/api-key /work/api-key" script
-      && lib.hasInfix "cat \"$SSL_CERT_FILE\" /ca/ca.crt > /work/ca-bundle.crt" script;
+      && lib.hasInfix "cp /secret/apikey /work/apikey" script
+      && lib.hasInfix "cat \"$SSL_CERT_FILE\" /ca/ca.crt > /work/trust.crt" script;
     "pod: the trust file the program reads is the one the init container wrote" = lib.any (
-      e: e.name == "SSL_CERT_FILE" && e.value == "/work/ca-bundle.crt"
+      e: e.name == "SSL_CERT_FILE" && e.value == "/work/trust.crt"
     ) main.env;
     "pod: the work folder is memory, the main container only reads it" =
       lib.any (v: v.name == "work" && v.emptyDir.medium == "Memory") pod.volumes
@@ -163,7 +163,7 @@ let
       let
         gen = lib.head kustomization.configMapGenerator;
       in
-      gen.name == "keeperapp-declaration" && gen.files == [ "tree.toml" ] && !(gen ? options);
+      gen.name == "declaration" && gen.files == [ "tree.toml" ] && !(gen ? options);
     "kustomization: the slot ConfigMap has no suffix (the scheduling components read it by name)" =
       let
         gen = lib.elemAt kustomization.configMapGenerator 1;
@@ -178,12 +178,13 @@ let
           "../../components/scheduling/slot-required"
           "../../components/externalsecret-protection"
         ];
-    "names: no hyphen in an object name the app coins itself" =
-      !(lib.any (n: lib.hasInfix "-" n) [
-        base.name
-        (only "service.yaml").metadata.name
-        deployment.metadata.name
-      ]);
+    "names: no object the app makes carries a hyphen in its name" =
+      lib.all (o: !(lib.hasInfix "-" o.metadata.name)) (
+        lib.concatLists (lib.attrValues (lib.removeAttrs app.files [ "kustomization.yaml" ]))
+      )
+      && lib.all (
+        g: !(lib.hasInfix "-" g.name) || g.name == "scheduling"
+      ) kustomization.configMapGenerator;
     "refusals: a hyphenated name, a privileged port, a slot that is not one letter, renames without describing" =
       refuses (base // { name = "keeper-app"; })
       && refuses (base // { port = 80; })

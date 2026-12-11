@@ -21,11 +21,11 @@
 #   - NO PROBES. The helper answers EVERY connection with 202 and starts a pass, including a probe's: a kubelet probe would make the whole library be read again every period.
 #     The container restarts on exit; nothing else judges it.
 #
-# THE DECLARATION. The file is passed in as text and written as a kustomize `configMapGenerator` entry by the consumer's copy of `tree.toml` (the kustomization names it): the
+# THE DECLARATION. The consumer's copy of `tree.toml` (next to the kustomization) becomes the ConfigMap `declaration` through a kustomize `configMapGenerator` entry: the
 # generated ConfigMap carries a content-hash suffix, so a changed declaration is a changed Deployment and the helper restarts (it reads the declaration once, at its start).
 #
 # FACTS
-#   name           the application: namespace, Deployment, Service, claim prefix, the `app` label and the secrets' prefix (lowercase, no hyphen)
+#   name           the application: namespace, Deployment, Service, the `app` label and the first part of the remote key of each Secret (lowercase letters and digits)
 #   image          the image reference the pod runs (`corbet/cimx:<tag>`); imagePullPolicy is Never: the node imports it from its store
 #   port           the port the helper listens on (0.0.0.0)
 #   server         the Gallery as the POD reaches it (the in-cluster service name, TLS of the cluster CA), no trailing slash
@@ -36,7 +36,7 @@
 #   claimSize      the claim's `storage` value
 #   describe       true: `--describe <state>` (the describing pass after each keeper pass)
 #   renames        true: `--renames <state>` (renaming pictures for real through the helper; shares the state with the describing pass)
-#   secrets        { gallery = { name, field }; workers = { name, accountField, tokenField }; } the two Secrets the ExternalSecrets make
+#   secrets        { gallery = { name, field }; workers = { name, accountField, tokenField }; } the two Secrets the ExternalSecrets make (the consumer names them; no hyphen needed)
 #   requests       { cpu, memory } for the main container
 #   uid            the user and group of the pod
 { lib }:
@@ -61,8 +61,8 @@ let
 
   state = "/var/lib/cimx";
   declarationPath = "/etc/cimx/tree.toml";
-  keyFile = "/work/api-key";
-  trustFile = "/work/ca-bundle.crt";
+  keyFile = "/work/apikey";
+  trustFile = "/work/trust.crt";
 
   labels = {
     app = name;
@@ -261,7 +261,7 @@ let
             }
             {
               name = "declaration";
-              configMap.name = "${name}-declaration";
+              configMap.name = "declaration";
             }
             {
               name = "secret";
@@ -321,7 +321,7 @@ let
     apiVersion = "networking.k8s.io/v1";
     kind = "NetworkPolicy";
     metadata = {
-      name = "${name}-gallery-only";
+      name = "callers";
       namespace = name;
     };
     spec = {
@@ -394,7 +394,7 @@ let
     # the declaration, a copy of the file of the consumer's repository: the hash suffix of the generated name restarts the helper when it changes
     configMapGenerator = [
       {
-        name = "${name}-declaration";
+        name = "declaration";
         namespace = name;
         files = [ "tree.toml" ];
       }
