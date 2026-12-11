@@ -5,8 +5,9 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    # The source of the package, locked here and only here: packages.<system>.cimx builds exactly this revision from its committed Cargo.lock.
-    # Not a flake (the repository has none); it moves with `nix flake update cimx-src`.
+    # The cimx repository's tree, for the checks only: the test declaration they run `cimx check` against (checks/default.nix). The package itself is
+    # the released binaries (pkgs/cimx), not built from this. Not a flake (the repository has none); it moves with `nix flake update cimx-src`, to the
+    # commit of the release the package names.
     cimx-src = {
       url = "git+https://git.corbet.ch/corbet-libre/cimx.git";
       flake = false;
@@ -41,7 +42,7 @@
     in
     {
       packages = forAllSystems (system: {
-        cimx = (pkgsFor system).callPackage ./pkgs/cimx { src = cimx-src; };
+        cimx = (pkgsFor system).callPackage ./pkgs/cimx { };
         default = self.packages.${system}.cimx;
         # the keeper's helper as an OCI image, built with this flake's own nixpkgs (a consumer builds it with its own: `lib.keeperImage`)
         keeperImage = self.lib.keeperImage { pkgs = pkgsFor system; };
@@ -53,7 +54,7 @@
         { pkgs }:
         import ./pkgs/keeper-image {
           inherit pkgs;
-          cimx = pkgs.callPackage ./pkgs/cimx { src = cimx-src; };
+          cimx = pkgs.callPackage ./pkgs/cimx { };
         };
 
       # THE KEEPER'S HELPER AS ONE KUBERNETES APPLICATION: plain objects (Namespace, Deployment, Service, claim, NetworkPolicy, ExternalSecrets, kustomization) from the

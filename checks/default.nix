@@ -2,7 +2,7 @@
 # checks/default.nix: what `nix flake check` proves here. No VM tests (the owner's rule for this family): the modules are EVALUATED on both
 # planes, and the scripts they generate and the programs they run are RUN in the build sandbox.
 #
-#   package        the build of cimx at the pinned commit
+#   package        the released cimx binaries, fetched and run
 #   eval-tests     pure evaluation, both planes, drive/reporter/keeper, on and off, the refusals (checks/eval-tests.nix)
 #   scripts        the generated scripts run: the credential file in the drive's format, the root hand-on step and what it refuses (checks/scripts.nix)
 #   keeper-app     the keeper's Kubernetes application (lib/keeper-app), evaluated with invented facts and read as the cluster would (checks/keeper-app.nix)

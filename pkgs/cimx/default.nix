@@ -1,43 +1,44 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# pkgs/cimx: the pictures driver and its command line, built from the forge source with `rustPlatform.buildRustPackage` over the committed
-# Cargo.lock (no hand-kept cargoHash; the lock has no git sources, so no outputHashes either).
+# pkgs/cimx: the pictures driver and its command line, the released static binaries of the cimx repository, fetched by version and checksum.
+# Nothing is compiled here: the release is built once, when it is shipped (`ccid release` in corbet-libre/cimx), and this file only names it.
 #
-# ONE BUILD, TWO PROGRAMS:
+# ONE RELEASE, TWO PROGRAMS:
 #   bin/immich-mount   the drive (`immich-mount daemon`): a FUSE mount that shows the library as folders. The cimx crate is linked into it; the
-#                      declaration reaches it through the setting `layout.file`.
+#                      declaration reaches it through the setting `layout.file`. It needs fusermount3 on PATH (the module provides it).
 #   bin/cimx           the command line, and the keeper's helper mode (`cimx keep --serve`).
 #
-# `src` is a locked, non-flake flake input (flake.nix): the built revision is pinned in flake.lock and moves with `nix flake update cimx-src`.
+# TO MOVE TO A NEW RELEASE: change `version` and both `hash` values together. A hash is the release's SHA256SUMS line for the asset, as SRI:
+# `nix hash convert --hash-algo sha256 --to sri <hex>`. The binaries stay byte-identical to the release (static: nothing to patch).
 {
   lib,
-  rustPlatform,
-  src,
+  stdenvNoCC,
+  fetchurl,
 }:
 let
-  manifest = lib.importTOML "${src}/Cargo.toml";
-  # The workspace version is "0.0.0", stamped by upstream CI from commit history and never hand-bumped. A date makes two builds tell apart.
-  date = builtins.substring 0 8 (src.lastModifiedDate or "19700101");
+  version = "2.67.6";
+  asset =
+    name: hash:
+    fetchurl {
+      url = "https://git.corbet.ch/corbet-libre/cimx/releases/download/v${version}/${name}-v${version}-x86_64-unknown-linux-musl";
+      inherit hash;
+    };
+  immich-mount = asset "immich-mount" "sha256-Ml0H63wMEoOovu61b65kSw9MrbDr5oDnu39dxDF/8hw=";
+  cimx = asset "cimx" "sha256-TmCP9+3E7SrZohxc+UfwvQZnomwvcJMYIRJgAoZBC4A=";
 in
-rustPlatform.buildRustPackage {
+stdenvNoCC.mkDerivation {
   pname = "cimx";
-  version = "${manifest.workspace.package.version}-unstable-${date}";
-  inherit src;
+  inherit version;
 
-  cargoLock.lockFile = "${src}/Cargo.lock";
+  dontUnpack = true;
+  dontBuild = true;
+  dontFixup = true;
 
-  # Exactly the two programs above. The GNOME, KDE and Apple front ends are workspace members that the default members leave out; a plain
-  # `cargo build` would not build them either, but naming the packages makes the set independent of that default.
-  cargoBuildFlags = [
-    "--package"
-    "immich-mount"
-    "--package"
-    "cimx"
-  ];
-
-  # The crate's own CI is the test gate (clippy and cargo test on a Forgejo runner). The tests need FUSE and sockets, and a second compile of
-  # every crate in the test profile would only repeat what that gate already proved at the pinned commit. The checks of this repository run
-  # the built binaries instead (checks/default.nix).
-  doCheck = false;
+  installPhase = ''
+    runHook preInstall
+    install -Dm755 ${immich-mount} $out/bin/immich-mount
+    install -Dm755 ${cimx} $out/bin/cimx
+    runHook postInstall
+  '';
 
   meta = {
     description = "Immich tags as a folder tree: the drive (immich-mount with the cimx layout) and the cimx command line";
@@ -48,6 +49,7 @@ rustPlatform.buildRustPackage {
       mit
     ];
     mainProgram = "cimx";
-    platforms = lib.platforms.linux;
+    platforms = [ "x86_64-linux" ];
+    sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };
 }

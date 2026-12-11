@@ -72,7 +72,7 @@ No unit of this repository sets a resource limit.
 
 | Check | What it proves |
 |---|---|
-| `package` | `cimx` builds at the pinned commit |
+| `package` | the released `cimx` binaries are fetched and run (nothing is compiled) |
 | `eval-tests` | both planes (a real NixOS system, and system-manager's option surface), drive, reporter and keeper on and off, the refusals, the default package |
 | `scripts` | the generated credential script writes the drive's format and the configuration, and the root step delivers a valid file and refuses a foreign series |
 | `cli` | the real programs: `cimx check` on the test declaration, the real `cimx status` through the mapping to `cimx.prom` and on through the root step, and the keeper's helper started by a socket the way systemd starts it |
@@ -84,13 +84,13 @@ No VM tests. `nix flake check` runs all four.
 | Path | Purpose |
 |---|---|
 | `flake.nix` | outputs: `packages.<system>.cimx`, `nixosModules.{pix,keeper,default}`, `systemManagerModules.{pix,keeper,default}`, `checks` |
-| `pkgs/cimx/default.nix` | the package: `immich-mount` (the drive) and `cimx` (the command line), from the locked source input over its committed `Cargo.lock` |
+| `pkgs/cimx/default.nix` | the package: `immich-mount` (the drive) and `cimx` (the command line), the static release binaries of the cimx repository, fetched by version and checksum |
 | `modules/pix/default.nix` | the host plane: command line, drive, reporter; the long header is the design |
 | `modules/pix/prom.jq` | `cimx status` as Prometheus text |
 | `modules/keeper/default.nix` | the keeper's socket and helper |
 | `checks/` | the checks above |
 
-The source revision of the package is `inputs.cimx-src` in `flake.lock`; `nix flake update cimx-src` moves it.
+The version of the package is `version` in `pkgs/cimx/default.nix`, with the checksum of each asset beside it; a new release changes both together. `inputs.cimx-src` in `flake.lock` is the repository tree the checks read their test declaration from; `nix flake update cimx-src` moves it to the release's commit.
 
 ## What this does not own
 
