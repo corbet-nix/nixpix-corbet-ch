@@ -66,20 +66,20 @@ pkgs.runCommand "pix-cli"
     ${writer}
     prom=/tmp/pixstate/metrics/cimx.prom
     for line in 'cimx_drive_mounted 0' 'cimx_drive_online 0' 'cimx_outbox_waiting 0' 'cimx_outbox_failed 0' \
-      'cimx_uploads_failed 0' 'cimx_renames_in_flight 0' 'cimx_pending_albums 0' 'cimx_describe_units_used 0.0'; do
+      'cimx_uploads_failed 0' 'cimx_pending_albums 0' 'cimx_describe_units_used 0.0'; do
       grep -qxF "$line" "$prom" || fail "cimx.prom lacks: $line"
     done
-    # what the status does not know is no series (a 0 would say "none")
-    for name in cimx_hunt_findings cimx_describe_units_ceiling cimx_describe_pictures_waiting; do
+    # what the status does not know is no series (a 0 would say "none"): the rename count is known only with the helper's rename folder
+    for name in cimx_hunt_findings cimx_describe_units_ceiling cimx_describe_pictures_waiting cimx_renames_in_flight; do
       ! grep -q "$name" "$prom" || fail "an unknown field became a series: $name"
     done
     ${deliver}
     cmp "$prom" /tmp/pixtext/cimx.prom || fail "the root step did not deliver the writer's file"
 
     # the hunt's counts are one series per fault, and a known ceiling is a series
-    printf '%s' '{"schema":1,"mounted":true,"online":true,"outbox_waiting":2,"outbox_failed":0,"uploads_failed":1,"renames_in_flight":0,"pending_albums":0,"hunt":{"untagged":5,"album-unplaced":1},"describe_units_used":12.5,"describe_units_ceiling":2000.0,"describe_pictures_waiting":9}' \
+    printf '%s' '{"schema":2,"mounted":true,"online":true,"outbox_waiting":2,"outbox_failed":0,"uploads_failed":1,"renames_in_flight":3,"pending_albums":0,"hunt":{"untagged":5,"album-unplaced":1},"describe_units_used":12.5,"describe_units_ceiling":2000.0,"describe_pictures_waiting":9}' \
       | jq -r -f ${../modules/pix/prom.jq} > /tmp/full.prom
-    for line in 'cimx_drive_mounted 1' 'cimx_drive_online 1' 'cimx_outbox_waiting 2' 'cimx_hunt_findings{fault="untagged"} 5' \
+    for line in 'cimx_drive_mounted 1' 'cimx_drive_online 1' 'cimx_outbox_waiting 2' 'cimx_renames_in_flight 3' 'cimx_hunt_findings{fault="untagged"} 5' \
       'cimx_hunt_findings{fault="album-unplaced"} 1' 'cimx_describe_units_used 12.5' 'cimx_describe_units_ceiling 2000.0' 'cimx_describe_pictures_waiting 9'; do
       grep -qxF "$line" /tmp/full.prom || fail "the mapping lacks: $line"
     done

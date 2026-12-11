@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# modules/pix/prom.jq: `cimx status` (one JSON object, schema 1) as Prometheus text for the node_exporter textfile collector.
+# modules/pix/prom.jq: `cimx status` (one JSON object, schema 1 or 2) as Prometheus text for the node_exporter textfile collector.
 #
-# A field that cannot be known yet is null in the status object, and a null becomes NO series: an absent series is "not known", a 0 would
+# A field that cannot be known yet is null in the status object (schema 2: also the rename count, which is known only when `cimx status` is given the helper's
+# rename folder), and a null becomes NO series: an absent series is "not known", a 0 would
 # say "none". Booleans are 0 and 1. The hunt's counts are one series per fault. Every name starts with `cimx_`, which is what the root hand-on
 # step (modules/pix/default.nix, `pixmetrics`) insists on before it copies the file.
 def gauge($name; $help; $value):
