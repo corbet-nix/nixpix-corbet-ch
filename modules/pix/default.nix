@@ -335,7 +335,12 @@ in
       requireCacheMountPoint = mkOption {
         type = types.bool;
         default = false;
-        description = "Refuse to start while `cacheDir` is not a mount point of its own (AssertPathIsMountPoint): a cache dataset that is not mounted would fill the root filesystem.";
+        description = ''
+          Do not start while `cacheDir` is not a mount point of its own: a cache dataset that is not mounted would fill the root filesystem.
+          The start is SKIPPED, never failed: a `ConditionPathIsMountPoint` on the drive and on its path unit. An `Assert` would fail the start, and a path
+          unit retriggers a service that was skipped or refused for as long as its path holds, so the trigger limit then fails the path unit: the path unit
+          carries the condition itself. It is then simply not started; the next boot or switch starts it, or `systemctl start pix.path` once the dataset is mounted.
+        '';
       };
 
       fusermount3 = mkOption {
@@ -440,7 +445,7 @@ in
           StartLimitIntervalSec = 600;
           StartLimitBurst = 5;
         }
-        // lib.optionalAttrs d.requireCacheMountPoint { AssertPathIsMountPoint = cfg.cacheDir; };
+        // lib.optionalAttrs d.requireCacheMountPoint { ConditionPathIsMountPoint = cfg.cacheDir; };
         environment =
           driveEnvironment
           // {
@@ -486,6 +491,11 @@ in
       systemd.paths.pix = lib.mkIf (d.startWhen != null) {
         description = "Start the pictures drive once ${toString d.startWhen} exists";
         wantedBy = [ "multi-user.target" ];
+        # the same condition as the drive's own (see `requireCacheMountPoint`): a skipped drive would be started again at once by a path that still holds,
+        # until the trigger limit failed the path unit
+        unitConfig = lib.optionalAttrs d.requireCacheMountPoint {
+          ConditionPathIsMountPoint = cfg.cacheDir;
+        };
         pathConfig = {
           PathExists = d.startWhen;
           Unit = "pix.service";

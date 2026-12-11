@@ -73,6 +73,17 @@ let
     { pix.drive.startWhen = "/run/secrets/pix"; }
   ];
 
+  # the cache dataset required (a host whose cache is a dataset of its own): started by the path unit
+  guarded = nixos [
+    base
+    {
+      pix.drive.startWhen = "/run/secrets/pix";
+      pix.drive.requireCacheMountPoint = true;
+    }
+  ];
+  guardedService = unitText guarded "pix.service";
+  guardedPath = unitText guarded "pix.path";
+
   httpServer = nixos [
     base
     { pix.server = lib.mkForce "http://127.0.0.1:2283"; }
@@ -169,6 +180,17 @@ in
     && has "PathExists=/run/secrets/pix" (unitText withPath "pix.path")
     && has "Unit=pix.service" (unitText withPath "pix.path")
     && withPath.config.systemd.services.pix.wantedBy == [ ];
+
+  # ── a cache dataset that is not there: skipped, never failed ────────────────────────────────────────────────────────────────────────────
+  # (read on systemd 262: a path unit retriggers a service that a Condition skipped for as long as its path holds, and the trigger limit then FAILS the path
+  # unit; so the condition must be on the path unit too, and an Assert is never right: it fails the start)
+  "nixos: a required cache mount point is a CONDITION on the drive, never an assertion" =
+    has "ConditionPathIsMountPoint=/var/cache/pix" guardedService && !(has "AssertPath" guardedService);
+  "nixos: ... and on its path unit too, so a missing dataset can neither fail the drive nor spin the path unit into the trigger limit" =
+    has "ConditionPathIsMountPoint=/var/cache/pix" guardedPath && !(has "AssertPath" guardedPath);
+  "nixos: without the requirement neither unit has a condition on the cache" =
+    !(has "ConditionPathIsMountPoint" onText)
+    && !(has "ConditionPathIsMountPoint" (unitText withPath "pix.path"));
 
   # ── the reporter ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   "nixos: the reporter is four units, none a timer" =
