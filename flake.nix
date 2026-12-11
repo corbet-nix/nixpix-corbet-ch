@@ -43,7 +43,22 @@
       packages = forAllSystems (system: {
         cimx = (pkgsFor system).callPackage ./pkgs/cimx { src = cimx-src; };
         default = self.packages.${system}.cimx;
+        # the keeper's helper as an OCI image, built with this flake's own nixpkgs (a consumer builds it with its own: `lib.keeperImage`)
+        keeperImage = self.lib.keeperImage { pkgs = pkgsFor system; };
       });
+
+      # THE KEEPER'S IMAGE for a Kubernetes node that imports its images from the Nix store (`services.k3s.images`): the same recipe over the consumer's `pkgs`, so the
+      # node holds the build of ITS nixpkgs and the tag (`.imageTag`) names it. Nothing runs here; see pkgs/keeper-image.
+      lib.keeperImage =
+        { pkgs }:
+        import ./pkgs/keeper-image {
+          inherit pkgs;
+          cimx = pkgs.callPackage ./pkgs/cimx { src = cimx-src; };
+        };
+
+      # THE KEEPER'S HELPER AS ONE KUBERNETES APPLICATION: plain objects (Namespace, Deployment, Service, claim, NetworkPolicy, ExternalSecrets, kustomization) from the
+      # consumer's facts, written by the consumer as YAML into the repository its cluster reads. Needs `lib` only, never `pkgs`; see lib/keeper-app.
+      lib.keeperApp = import ./lib/keeper-app { inherit lib; };
 
       # THE HOST PLANE. One file serves NixOS and the system-manager hosts (the Arch desktops): nothing in it exists on NixOS only. What it
       # declares: the cimx command line, the declaration, the drive (a FUSE mount of the library as one folder tree), the status reporter.
