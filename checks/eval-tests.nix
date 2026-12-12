@@ -174,6 +174,77 @@ in
     ]) "pix.service"
   );
 
+  # ── an extra drive: the videos tree, a second FUSE mount with a declaration of its own ──────────────────────────────────────────────────
+  "nixos: an extra drive is a unit of its own with its own declaration, state, cache, runtime folder and mount point, and the main drive's unit text is unchanged" =
+    let
+      two = nixos [
+        base
+        {
+          pix.drives.videos = {
+            declaration = base.pix.declaration;
+            mountPoint = "/home/alice/videos/tree";
+            cacheLimit = "10GB";
+          };
+        }
+      ];
+      text = unitText two "pixvideos.service";
+    in
+    hasUnit two "pixvideos.service"
+    && two.config.environment.etc."pix/videos.toml".source == base.pix.declaration
+    && has "RuntimeDirectory=pixvideos" text
+    && has "XDG_STATE_HOME=/var/lib/pix/videos/state" text
+    && has "XDG_CACHE_HOME=/var/cache/pix/videos" text
+    && has "ExecStart=" text
+    && unitText two "pix.service" == onText
+    && has "RuntimeDirectory=pix\n" onText;
+  "nixos: an extra drive's configuration names its own mount, declaration, cache limit and runtime credential, and the main drive's server" =
+    let
+      two = nixos [
+        base
+        {
+          pix.drives.videos = {
+            declaration = base.pix.declaration;
+            mountPoint = "/home/alice/videos/tree";
+            cacheLimit = "10GB";
+            uploads = false;
+          };
+        }
+      ];
+      configText = builtins.readFile two.config.pix.driveConfigFiles.videos;
+    in
+    has "path = \"/home/alice/videos/tree\"" configText
+    && has "limit = \"10GB\"" configText
+    && has "enabled = false" configText
+    && has "file = \"/etc/pix/videos.toml\"" configText
+    && has "file = \"/run/pixvideos/credential\"" configText
+    && has "url = \"https://photos.example.org\"" configText;
+  "nixos: an extra drive is refused with the main drive's mount point or a bad name" =
+    failing (
+      nixos [
+        base
+        {
+          pix.drives.videos = {
+            declaration = base.pix.declaration;
+            mountPoint = base.pix.drive.mountPoint;
+            cacheLimit = "10GB";
+          };
+        }
+      ]
+    ) != [ ]
+    && failing (
+      nixos [
+        base
+        {
+          pix.drives."Bad-Name" = {
+            declaration = base.pix.declaration;
+            mountPoint = "/home/alice/videos/tree";
+            cacheLimit = "10GB";
+          };
+        }
+      ]
+    ) != [ ];
+  "nixos: with no extra drive nothing of one exists" = !(hasUnit on "pixvideos.service") && !(on.config.environment.etc ? "pix/videos.toml");
+
   # ── a drive started by the credential's source ──────────────────────────────────────────────────────────────────────────────────────
   "nixos: with startWhen the path unit starts the drive and no target does" =
     hasUnit withPath "pix.path"

@@ -233,6 +233,122 @@ let
     trap - EXIT
   '';
 
+  # EXTRA DRIVES (`pix.drives.<name>`): one more FUSE mount of the same Gallery with a declaration of its own (the videos tree: a declaration shows one media), as the unit
+  # `pix<name>.service`. Each has its own state folder (`stateDir/<name>`), cache folder (`cacheDir/<name>`: inside the cache dataset, so the one mount-point condition covers
+  # it), configuration, runtime folder and mount point; the user, the credential, the server and the fusermount3 are the main drive's. The main drive's units, scripts and
+  # files are not touched by it: a host that declares no extra drive gets the same text as before.
+  extraDrives = lib.mapAttrs (
+    name: e:
+    let
+      stateDir = "${cfg.stateDir}/${name}";
+      cacheDir = "${cfg.cacheDir}/${name}";
+      env = {
+        HOME = "${stateDir}/home";
+        XDG_CONFIG_HOME = "${stateDir}/config";
+        XDG_DATA_HOME = "${stateDir}/data";
+        XDG_STATE_HOME = "${stateDir}/state";
+        XDG_CACHE_HOME = cacheDir;
+      };
+      declarationName = "/etc/pix/${name}.toml";
+      config = toml.generate "pix-${name}-immich-mount-config.toml" (
+        lib.recursiveUpdate {
+          version = 1;
+          server.url = cfg.server;
+          mount = {
+            path = e.mountPoint;
+            at_login = false;
+          };
+          cache.limit = e.cacheLimit;
+          uploads = {
+            enabled = e.uploads;
+            inherit (d.uploads) folders;
+          };
+          credential.file = "/run/pix${name}/credential";
+          layout.file = declarationName;
+          crosslink.enabled = false;
+          updates.check = false;
+          thumbnails.sharp = false;
+        } d.settings
+      );
+      directoriesOf = pkgs.writeShellScript "pix${name}-directories" ''
+        set -euo pipefail
+        export PATH=${lib.makeBinPath [ pkgs.coreutils ]}
+        install -d -o ${d.user} -g ${d.group} -m 0700 \
+          ${lib.escapeShellArg stateDir} \
+          ${lib.escapeShellArg env.HOME} ${lib.escapeShellArg env.XDG_CONFIG_HOME} \
+          ${lib.escapeShellArg env.XDG_DATA_HOME} ${lib.escapeShellArg env.XDG_STATE_HOME} \
+          ${lib.escapeShellArg cacheDir}
+        [ -d ${lib.escapeShellArg e.mountPoint} ] || install -d -o ${d.user} -g ${d.group} -m 0755 ${lib.escapeShellArg e.mountPoint}
+      '';
+      prepareOf = pkgs.writeShellScript "pix${name}-prepare" ''
+        set -euo pipefail
+        umask 077
+        export PATH=${lib.makeBinPath ([ pkgs.coreutils ] ++ d.credential.path)}:$PATH
+        install -d -m 0700 "$XDG_CONFIG_HOME/immich-mount"
+        install -m 0600 ${config} "$XDG_CONFIG_HOME/immich-mount/config.toml"
+        secret=$( ${secretCommand} )
+        [ -n "$secret" ] || { echo "pix: the credential command printed nothing" >&2; exit 1; }
+        printf '%s\n%s\n' ${lib.escapeShellArg d.credential.kind} "$secret" > "$RUNTIME_DIRECTORY/credential.tmp"
+        unset secret
+        mv -f "$RUNTIME_DIRECTORY/credential.tmp" "$RUNTIME_DIRECTORY/credential"
+      '';
+    in
+    {
+      inherit
+        stateDir
+        cacheDir
+        env
+        declarationName
+        config
+        ;
+      unit = {
+        description = "pix: the ${name} drive, ${cfg.server} at ${e.mountPoint}";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        wantedBy = lib.optional (d.startWhen == null) "multi-user.target";
+        unitConfig = {
+          RequiresMountsFor = [
+            e.mountPoint
+            stateDir
+            cacheDir
+          ]
+          ++ d.requiresMountsFor;
+          StartLimitIntervalSec = 600;
+          StartLimitBurst = 5;
+        }
+        // lib.optionalAttrs d.requireCacheMountPoint { ConditionPathIsMountPoint = cfg.cacheDir; };
+        environment = env // {
+          IMMICH_MOUNT_LOG = d.logLevel;
+        } // d.credential.environment;
+        path = [
+          (dirOf (dirOf d.fusermount3))
+          pkgs.coreutils
+          pkgs.util-linux
+        ];
+        restartTriggers = lib.optional d.restartOnDeclaration e.declaration;
+        serviceConfig = {
+          Type = "simple";
+          User = d.user;
+          Group = d.group;
+          RuntimeDirectory = "pix${name}";
+          RuntimeDirectoryMode = "0700";
+          UMask = "0077";
+          ExecStartPre = [
+            "+${directoriesOf}"
+            "${prepareOf}"
+          ];
+          ExecStart = "${cfg.package}/bin/immich-mount daemon";
+          ExecStopPost = "-${detach} ${lib.escapeShellArg d.fusermount3} ${lib.escapeShellArg e.mountPoint}";
+          Restart = "on-failure";
+          RestartSec = 10;
+          SuccessExitStatus = 75;
+          RestartForceExitStatus = 75;
+          TimeoutStopSec = 30;
+        };
+      };
+    }
+  ) cfg.drives;
+
 in
 {
   options.pix = {
@@ -400,6 +516,47 @@ in
       };
     };
 
+    drives = mkOption {
+      default = { };
+      description = ''
+        Further drives of the same Gallery on this host, by name (`videos`): each a FUSE mount with a declaration of its own, as `pix<name>.service`, started with the main
+        drive's user, credential, server and fusermount3 (so only on a host whose main drive is enabled). A declaration shows one media, so the videos tree is a second drive,
+        not a second root of the first. The state lives in `stateDir/<name>` and the cache in `cacheDir/<name>`.
+      '';
+      type = types.attrsOf (
+        types.submodule {
+          options = {
+            declaration = mkOption {
+              type = types.path;
+              description = "This drive's declaration (`media = \"video\"` for a tree of videos). Installed as /etc/pix/<name>.toml.";
+            };
+            mountPoint = mkOption {
+              type = types.str;
+              example = "/home/alice/videos/tree";
+              description = "Where this drive is mounted: an EMPTY folder (see `drive.mountPoint`).";
+            };
+            cacheLimit = mkOption {
+              type = types.str;
+              example = "10GB";
+              description = "`cache.limit` of this drive's content cache.";
+            };
+            uploads = mkOption {
+              type = types.bool;
+              default = true;
+              description = "`uploads.enabled` of this drive: off, the whole mount is read-only.";
+            };
+          };
+        }
+      );
+    };
+
+    driveConfigFiles = mkOption {
+      type = types.attrsOf types.path;
+      internal = true;
+      readOnly = true;
+      description = "The generated config.toml of each extra drive, by name (read by the checks). Kept apart from `drives` so that its names come from the host's own definitions only.";
+    };
+
     status = {
       enable = mkEnableOption "the status reporter: `cimx status` as cimx.prom for the node_exporter textfile collector, written on a change of the drive's state (no timer)";
 
@@ -533,6 +690,60 @@ in
           Unit = "pix.service";
         };
       };
+    })
+
+    # THE EXTRA DRIVES
+    (lib.mkIf (cfg.enable && d.enable && cfg.drives != { }) {
+      pix.driveConfigFiles = lib.mapAttrs (_: x: x.config) extraDrives;
+
+      environment.etc = lib.mapAttrs' (
+        name: e: lib.nameValuePair "pix/${name}.toml" { source = e.declaration; }
+      ) cfg.drives;
+
+      assertions = lib.concatLists (
+        lib.mapAttrsToList (
+          name: e:
+          let
+            x = extraDrives.${name};
+            set = lib.filter (o: config.systemd.services."pix${name}".serviceConfig ? ${o}) namespaceOptions;
+          in
+          [
+            {
+              assertion = set == [ ];
+              message = "pix.drives.${name}: ${toString set} would give the unit a mount namespace of its own (or forbid setuid): the FUSE mount would not reach the host";
+            }
+            {
+              assertion = builtins.match "[a-z][a-z0-9]*" name != null && name != "status" && name != "metrics";
+              message = "pix.drives.${name}: a name is lowercase letters and digits only (it is part of the unit name pix<name>.service)";
+            }
+            {
+              assertion = lib.hasPrefix "/" e.mountPoint && e.mountPoint != d.mountPoint && !(lib.hasPrefix "${d.mountPoint}/" "${e.mountPoint}/") && !(lib.hasPrefix "${e.mountPoint}/" "${d.mountPoint}/");
+              message = "pix.drives.${name}: mountPoint must be an absolute path of its own, neither the main drive's nor inside it";
+            }
+            {
+              assertion = !(lib.hasPrefix "${e.mountPoint}/" "${x.cacheDir}/") && !(lib.hasPrefix "${e.mountPoint}/" "${x.stateDir}/");
+              message = "pix.drives.${name}: stateDir and cacheDir must not lie inside mountPoint; the daemon refuses to mount over its own state";
+            }
+          ]
+        ) cfg.drives
+      );
+
+      systemd.services = lib.mapAttrs' (name: _: lib.nameValuePair "pix${name}" extraDrives.${name}.unit) cfg.drives;
+
+      systemd.paths = lib.mkIf (d.startWhen != null) (
+        lib.mapAttrs' (
+          name: e:
+          lib.nameValuePair "pix${name}" {
+            description = "Start the ${name} drive once ${toString d.startWhen} exists";
+            wantedBy = [ "multi-user.target" ];
+            unitConfig = lib.optionalAttrs d.requireCacheMountPoint { ConditionPathIsMountPoint = cfg.cacheDir; };
+            pathConfig = {
+              PathExists = d.startWhen;
+              Unit = "pix${name}.service";
+            };
+          }
+        ) cfg.drives
+      );
     })
 
     # THE REPORTER

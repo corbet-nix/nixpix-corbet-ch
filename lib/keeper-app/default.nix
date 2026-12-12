@@ -23,6 +23,8 @@
 #
 # THE DECLARATION. The consumer's copy of `tree.toml` (next to the kustomization) becomes the ConfigMap `declaration` through a kustomize `configMapGenerator` entry: the
 # generated ConfigMap carries a content-hash suffix, so a changed declaration is a changed Deployment and the helper restarts (it reads the declaration once, at its start).
+# With the optional fact `declarations` (a list of file names, default `[ "tree.toml" ]`) the ConfigMap holds every file and the helper gets one `--declaration` for each: one
+# keeper then serves the trees of images and of videos (a declaration shows one media) with one state folder and one daily ceiling.
 #
 # FACTS
 #   name           the application: namespace, Deployment, Service, the `app` label and the first part of the remote key of each Secret (lowercase letters and digits)
@@ -62,7 +64,8 @@ let
 
   case = facts.case or false;
   state = "/var/lib/cimx";
-  declarationPath = "/etc/cimx/tree.toml";
+  declarations = facts.declarations or [ "tree.toml" ];
+  declarationPaths = map (file: "/etc/cimx/${file}") declarations;
   keyFile = "/work/apikey";
   trustFile = "/work/trust.crt";
 
@@ -182,8 +185,12 @@ let
                 server
                 "--key-file"
                 keyFile
+              ]
+              ++ lib.concatMap (path: [
                 "--declaration"
-                declarationPath
+                path
+              ]) declarationPaths
+              ++ [
                 "keep"
                 "--serve"
                 "--idle"
@@ -399,7 +406,7 @@ let
       {
         name = "declaration";
         namespace = name;
-        files = [ "tree.toml" ];
+        files = declarations;
       }
       {
         name = "scheduling";

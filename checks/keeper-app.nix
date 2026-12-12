@@ -44,6 +44,18 @@ let
 
   app = keeperApp base;
   plain = keeperApp (base // { describe = false; });
+  # one keeper for the images tree and the videos tree: a second declaration file
+  two = keeperApp (
+    base
+    // {
+      declarations = [
+        "tree.toml"
+        "videos.toml"
+      ];
+    }
+  );
+  twoMain = lib.head (lib.head two.files."deployment.yaml").spec.template.spec.containers;
+  twoKustomization = lib.head two.files."kustomization.yaml";
   only = file: lib.head app.files.${file};
   deployment = only "deployment.yaml";
   pod = deployment.spec.template.spec;
@@ -173,6 +185,19 @@ let
         gen = lib.head kustomization.configMapGenerator;
       in
       gen.name == "declaration" && gen.files == [ "tree.toml" ] && !(gen ? options);
+    "declarations: the default is the one file, so a consumer that names no second declaration is unchanged" =
+      lib.length (lib.filter (arg: arg == "--declaration") main.args) == 1;
+    "declarations: a second file is generated into the one ConfigMap and given to the helper as a second --declaration" =
+      let
+        gen = lib.head twoKustomization.configMapGenerator;
+        argsTwo = lib.concatStringsSep " " twoMain.args;
+      in
+      gen.name == "declaration"
+      && gen.files == [
+        "tree.toml"
+        "videos.toml"
+      ]
+      && lib.hasInfix "--declaration /etc/cimx/tree.toml --declaration /etc/cimx/videos.toml keep --serve" argsTwo;
     "kustomization: the slot ConfigMap has no suffix (the scheduling components read it by name)" =
       let
         gen = lib.elemAt kustomization.configMapGenerator 1;
