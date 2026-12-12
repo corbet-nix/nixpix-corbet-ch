@@ -74,6 +74,15 @@ let
     "pod: never ends by idleness (a service nothing wakes on demand)" =
       lib.hasInfix "--idle 0" argsText;
     "pod: the renames flag is off unless asked" = !(lib.hasInfix "--renames" argsText);
+    "pod: the case flag is off unless asked" = !(lib.hasInfix "--case" argsText);
+    "pod: case on adds the flag" =
+      let
+        withCase =
+          lib.head
+            (lib.head (keeperApp (base // { case = true; })).files."deployment.yaml")
+            .spec.template.spec.containers;
+      in
+      lib.elem "--case" withCase.args;
     "pod: renames on shares the describing state" =
       let
         withRenames =

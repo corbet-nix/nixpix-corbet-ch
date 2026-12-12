@@ -36,6 +36,7 @@
 #   claimSize      the claim's `storage` value
 #   describe       true: `--describe <state>` (the describing pass after each keeper pass)
 #   renames        true: `--renames <state>` (renaming pictures for real through the helper; shares the state with the describing pass)
+#   case           true: `--case` (each pass first lowers a tag or album name that came in upper case and merges its case twins); optional, off
 #   secrets        { gallery = { name, field }; workers = { name, accountField, tokenField }; } the two Secrets the ExternalSecrets make (the consumer names them; no hyphen needed)
 #   requests       { cpu, memory } for the main container
 #   uid            the user and group of the pod
@@ -59,6 +60,7 @@ let
     uid
     ;
 
+  case = facts.case or false;
   state = "/var/lib/cimx";
   declarationPath = "/etc/cimx/tree.toml";
   keyFile = "/work/apikey";
@@ -196,7 +198,8 @@ let
               ++ lib.optionals renames [
                 "--renames"
                 state
-              ];
+              ]
+              ++ lib.optional case "--case";
               env = [
                 {
                   name = "HOME";
