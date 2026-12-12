@@ -15,15 +15,15 @@
   fetchurl,
 }:
 let
-  version = "2.67.6";
+  version = "2.68.0";
   asset =
     name: hash:
     fetchurl {
       url = "https://git.corbet.ch/corbet-libre/cimx/releases/download/v${version}/${name}-v${version}-x86_64-unknown-linux-musl";
       inherit hash;
     };
-  immich-mount = asset "immich-mount" "sha256-Ml0H63wMEoOovu61b65kSw9MrbDr5oDnu39dxDF/8hw=";
-  cimx = asset "cimx" "sha256-TmCP9+3E7SrZohxc+UfwvQZnomwvcJMYIRJgAoZBC4A=";
+  immich-mount = asset "immich-mount" "sha256-U7m7WicDW/zdHYDG/+qrP4teXYPC8NC3WK67GKJ4nwA=";
+  cimx = asset "cimx" "sha256-yzpFynm2ZRm5CM5dWg8NDon+vBmT14HWa1EHSch6S7M=";
 in
 stdenvNoCC.mkDerivation {
   pname = "cimx";
