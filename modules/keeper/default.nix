@@ -11,7 +11,7 @@
 #   pixkeep.socket    listens on `pix.keeper.listen`; the only thing a switch starts (wanted by sockets.target)
 #   pixkeep.service   `cimx keep --serve`, started by the socket, never wanted by a target
 #
-# UNIT TEXT ONLY. Nothing composes this module yet; enabling it is the owner's step (see the report). It sets no resource limit: the helper
+# UNIT TEXT ONLY. Nothing composes this module yet; enabling it is the owner's step. It sets no resource limit: the helper
 # is bounded by its own idle ending, not by a quota.
 #
 # THE CREDENTIAL is an Immich API key in a file the node's secrets path delivers (`credentialFile`); systemd's LoadCredential hands it to the

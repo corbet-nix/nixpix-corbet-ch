@@ -95,7 +95,7 @@ The version of the package is `version` in `pkgs/cimx/default.nix`, with the che
 ## What this does not own
 
 - **The drive's code, the tree's rules, the keeper's rules.** They are in [`cimx`](https://git.corbet.ch/corbet-libre/cimx).
-- **The setuid `fusermount3`.** A NixOS host declares it (`security.wrappers`), a distro host has it from its package manager; `pix.drive.fusermount3` names where it is.
+- **The setuid `fusermount3` of a distro host.** On NixOS the module declares it (`security.wrappers`, when `pix.drive.fusermount3` is the wrapper path); a distro host has it from its package manager, and `pix.drive.fusermount3` names where it is.
 - **The secrets path and the cache's filesystem.** The module reads a file or runs a command, and uses a directory.
 - **Which hosts enable what.** That is a host's own declaration.
 
