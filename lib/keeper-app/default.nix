@@ -89,14 +89,11 @@ let
     kind = "Namespace";
     metadata = {
       inherit name;
-      # the same value as the namespace map of the cluster (add-on net2-namespaces); set here too so the app works before the nodes get the map
+      # the same value as the namespace map of the cluster (add-on net-namespaces); set here too so the app works before the nodes get the map
       annotations."ipam.cilium.io/ip-pool" = category;
       labels = {
         "pod-security.kubernetes.io/enforce" = "baseline";
         "pod-security.kubernetes.io/warn" = "restricted";
-        # the wall category moves from network.corbet.ch/category to net.corbet.ch/category: both keys carry the same value until
-        # nothing selects the old one any more (then the old line goes)
-        "network.corbet.ch/category" = category;
         "net.corbet.ch/category" = category;
       };
     };
