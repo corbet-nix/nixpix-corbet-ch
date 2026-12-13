@@ -94,7 +94,10 @@ let
       labels = {
         "pod-security.kubernetes.io/enforce" = "baseline";
         "pod-security.kubernetes.io/warn" = "restricted";
+        # the wall category moves from network.corbet.ch/category to net.corbet.ch/category: both keys carry the same value until
+        # nothing selects the old one any more (then the old line goes)
         "network.corbet.ch/category" = category;
+        "net.corbet.ch/category" = category;
       };
     };
   };
