@@ -15,7 +15,7 @@ Everything is **off** until a host switches it on. With `pix.enable` unset the m
 | `pix.enable` | the `cimx` command line on the PATH; the declaration at `/etc/pix/declaration.toml` |
 | `pix.drive.enable` | `pix.service`: the drive, a FUSE mount of the library at `pix.drive.mountPoint`, run as one user; with `pix.drive.startWhen`, `pix.path` starts it when the credential's source exists |
 | `pix.status.enable` | `pixstatus.service` writes `cimx status` as Prometheus text on a change of the drive's state, `pixmetrics.service` hands the file on to the node_exporter textfile directory; two path units are the triggers, nothing is a timer |
-| `pix.keeper.enable` (module `keeper`, a separate import) | `pixkeep.socket` and `pixkeep.service`: the keeper's helper, started by the Gallery's webhook on the socket, one pass per request, ending when idle |
+| `pix.keeper.enable` (module `keeper`, a separate import) | `pixkeep.socket` and `pixkeep.service`: the keeper's helper, started by the server's workflow webhook on the socket, one pass per request, ending when idle |
 
 ## Quickstart
 
@@ -75,19 +75,23 @@ No unit of this repository sets a resource limit.
 | `package` | the released `cimx` binaries are fetched and run (nothing is compiled) |
 | `eval-tests` | both planes (a real NixOS system, and system-manager's option surface), drive, reporter and keeper on and off, the refusals, the default package |
 | `scripts` | the generated credential script writes the drive's format and the configuration, and the root step delivers a valid file and refuses a foreign series |
+| `keeper-app` | the keeper's Kubernetes application (`lib/keeper-app`), evaluated with invented facts |
+| `image` | the keeper's OCI image: tag, entrypoint, user, environment and layers |
 | `cli` | the real programs: `cimx check` on the test declaration, the real `cimx status` through the mapping to `cimx.prom` and on through the root step, and the keeper's helper started by a socket the way systemd starts it |
 
-No VM tests. `nix flake check` runs all four.
+No VM tests. `nix flake check` runs all six.
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `flake.nix` | outputs: `packages.<system>.cimx`, `nixosModules.{pix,keeper,default}`, `systemManagerModules.{pix,keeper,default}`, `checks` |
+| `flake.nix` | outputs: `packages.<system>.{cimx,default,keeperImage}`, `lib.{keeperImage,keeperApp}`, `nixosModules.{pix,keeper,default}`, `systemManagerModules.{pix,keeper,default}`, `checks` |
 | `pkgs/cimx/default.nix` | the package: `immich-mount` (the drive) and `cimx` (the command line), the static release binaries of the cimx repository, fetched by version and checksum |
 | `modules/pix/default.nix` | the host plane: command line, drive, reporter; the long header is the design |
 | `modules/pix/prom.jq` | `cimx status` as Prometheus text |
 | `modules/keeper/default.nix` | the keeper's socket and helper |
+| `lib/keeper-app/default.nix` | the keeper's helper as one Kubernetes application, as plain objects from the consumer's facts |
+| `pkgs/keeper-image/default.nix` | the keeper's helper as an OCI image for a node that imports images from the Nix store |
 | `checks/` | the checks above |
 
 The version of the package is `version` in `pkgs/cimx/default.nix`, with the checksum of each asset beside it; a new release changes both together. `inputs.cimx-src` in `flake.lock` is the repository tree the checks read their test declaration from; `nix flake update cimx-src` moves it to the release's commit.
