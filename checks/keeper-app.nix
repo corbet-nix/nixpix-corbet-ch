@@ -73,6 +73,16 @@ let
       && lib.hasInfix "--declaration /etc/cimx/tree.toml" argsText;
     "pod: never ends by idleness (a service nothing wakes on demand)" =
       lib.hasInfix "--idle 0" argsText;
+    "namespace: no extra annotation unless asked" =
+      lib.attrNames (only "namespace.yaml").metadata.annotations == [ "ipam.cilium.io/ip-pool" ];
+    "namespace: extra annotations are merged next to the pool annotation" =
+      let
+        marked =
+          lib.head
+            (keeperApp (base // { namespaceAnnotations."example.org/keep" = "yes"; })).files."namespace.yaml";
+      in
+      marked.metadata.annotations."example.org/keep" == "yes"
+      && marked.metadata.annotations."ipam.cilium.io/ip-pool" == "media";
     "pod: the renames flag is off unless asked" = !(lib.hasInfix "--renames" argsText);
     "pod: the case flag is off unless asked" = !(lib.hasInfix "--case" argsText);
     "pod: case on adds the flag" =

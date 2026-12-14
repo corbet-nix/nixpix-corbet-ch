@@ -37,6 +37,8 @@
 #   describe       true: `--describe <state>` (the describing pass after each keeper pass)
 #   renames        true: `--renames <state>` (renaming pictures for real through the helper; shares the state with the describing pass)
 #   case           true: `--case` (each pass first lowers a tag or album name that came in upper case and merges its case twins); optional, off
+#   namespaceAnnotations  extra annotations of the namespace, merged over the pool annotation (for the marks a cluster's applier reads, for example a
+#                  never-delete mark); optional, none
 #   secrets        { gallery = { name, field }; workers = { name, accountField, tokenField }; } the two Secrets the ExternalSecrets make (the consumer names them; no hyphen needed)
 #   requests       { cpu, memory } for the main container
 #   uid            the user and group of the pod
@@ -61,6 +63,7 @@ let
     ;
 
   case = facts.case or false;
+  namespaceAnnotations = facts.namespaceAnnotations or { };
   state = "/var/lib/cimx";
   declarationPath = "/etc/cimx/tree.toml";
   keyFile = "/work/apikey";
@@ -90,7 +93,10 @@ let
     metadata = {
       inherit name;
       # the same value as the namespace map of the cluster (add-on net-namespaces); set here too so the app works before the nodes get the map
-      annotations."ipam.cilium.io/ip-pool" = category;
+      annotations = {
+        "ipam.cilium.io/ip-pool" = category;
+      }
+      // namespaceAnnotations;
       labels = {
         "pod-security.kubernetes.io/enforce" = "baseline";
         "pod-security.kubernetes.io/warn" = "restricted";
