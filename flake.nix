@@ -6,10 +6,10 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     # The cimx repository's tree, for the checks only: the test declaration they run `cimx check` against (checks/default.nix). The package itself is
-    # the released binaries (pkgs/cimx), not built from this. Not a flake (the repository has none); it moves with `nix flake update cimx-src`, to the
-    # commit of the release the package names.
+    # the released binaries (pkgs/cimx), not built from this. Not a flake (the repository has none); its revision is pinned to the release commit
+    # and changes together with version and hashes in pkgs/cimx.
     cimx-src = {
-      url = "git+https://git.corbet.ch/corbet-libre/cimx.git";
+      url = "git+https://git.corbet.ch/corbet-libre/cimx.git?rev=a14967155a14a587ed7c4a17acf496edca949358";
       flake = false;
     };
   };

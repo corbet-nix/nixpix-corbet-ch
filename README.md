@@ -95,7 +95,7 @@ No VM tests. `nix flake check` runs all six.
 | `pkgs/keeper-image/default.nix` | the keeper's helper as an OCI image for a node that imports images from the Nix store |
 | `checks/` | the checks above |
 
-The version of the package is `version` in `pkgs/cimx/default.nix`, with the checksum of each asset beside it; a new release changes both together. `inputs.cimx-src` in `flake.lock` is the repository tree the checks read their test declaration from; `nix flake update cimx-src` moves it to the release's commit.
+The version of the package is `version` in `pkgs/cimx/default.nix`, with the checksum of each asset beside it; a new release changes both together. `inputs.cimx-src` in `flake.lock` is the repository tree the checks read their test declaration from; the input is pinned by `?rev=` to the release commit and is bumped together with the package version.
 
 ## What this does not own
 
