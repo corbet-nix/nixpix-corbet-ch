@@ -31,6 +31,16 @@
       system.stateVersion = "26.11";
     };
 
+  # a minimal nixnas.optionalServices option, to prove cimxtest registers its units when present
+  nixnasOptionalServices =
+    { ... }:
+    {
+      options.nixnas.optionalServices = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
+    };
+
   systemManagerPlane =
     { ... }:
     {

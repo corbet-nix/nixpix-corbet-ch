@@ -126,6 +126,15 @@ let
       };
     }
   ];
+
+  cimxtestStandalone = nixosWithout [ self.nixosModules.cimxtest ];
+  cimxtestWithNixnas = nixosWithout [
+    self.nixosModules.cimxtest
+    stubs.nixnasOptionalServices
+  ];
+  cimxtestSocket = unitText cimxtestStandalone "cimxtest.socket";
+  cimxtestService = unitText cimxtestStandalone "cimxtest.service";
+  cimxtestPod = unitText cimxtestStandalone "cimxtestpod.service";
 in
 {
   # ── the NixOS plane, drive and reporter on ──────────────────────────────────────────────────────────────────────────────────────────
@@ -429,4 +438,21 @@ in
       == "key:/run/secrets/pix-keeper-key";
   "keeper: the drive's switches and the keeper's are independent" =
     !(hasUnit keeper "pix.service") && !(hasUnit on "pixkeep.socket");
+
+  # ── the cimx contract-test fixture (srv-only) ───────────────────────────────────────────────────────────────────────────────────────
+  "cimxtest: evaluates standalone without nixnas.optionalServices declared" =
+    builtins.isString cimxtestStandalone.config.system.build.toplevel.drvPath
+    && !(cimxtestStandalone.config ? nixnas);
+  "cimxtest: the socket listens on 127.0.0.1:2283 and is wanted by sockets.target" =
+    has "ListenStream=127.0.0.1:2283" cimxtestSocket && has "WantedBy=sockets.target" cimxtestSocket;
+  "cimxtest: the pod service is a oneshot with RemainAfterExit and StopWhenUnneeded" =
+    has "Type=oneshot" cimxtestPod
+    && has "RemainAfterExit=true" cimxtestPod
+    && has "StopWhenUnneeded=true" cimxtestPod;
+  "cimxtest: the proxy service execs systemd-socket-proxyd with a 10min idle exit" =
+    has "systemd-socket-proxyd --exit-idle-time=10min" cimxtestService
+    && has "Requires=cimxtestpod.service" cimxtestService;
+  "cimxtest: with nixnas.optionalServices declared, both units are registered" =
+    lib.elem "cimxtest.service" cimxtestWithNixnas.config.nixnas.optionalServices
+    && lib.elem "cimxtestpod.service" cimxtestWithNixnas.config.nixnas.optionalServices;
 }

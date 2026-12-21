@@ -74,6 +74,9 @@
       nixosModules.keeper = withPackage [ "pix" "keeper" "package" ] ./modules/keeper;
       systemManagerModules.keeper = withPackage [ "pix" "keeper" "package" ] ./modules/keeper;
 
+      # THE CONTRACT TEST FIXTURE (srv-only): disposable Gallery for the cimx contract tests, socket-activated on 127.0.0.1:2283. See modules/cimxtest/default.nix.
+      nixosModules.cimxtest = ./modules/cimxtest;
+
       checks = forAllSystems (
         system:
         import ./checks {

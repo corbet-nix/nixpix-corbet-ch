@@ -46,7 +46,7 @@ pix = {
 };
 ```
 
-The keeper's host imports `nixosModules.keeper` (or `systemManagerModules.keeper`) and sets `pix.keeper.{enable, server, declaration, listen, credentialFile}`.
+The keeper's host imports `nixosModules.keeper` (or `systemManagerModules.keeper`) and sets `pix.keeper.{enable, server, declaration, listen, credentialFile}`. A NixOS host running the `cimx` contract tests imports `nixosModules.cimxtest` (a disposable Gallery, socket-activated on `127.0.0.1:2283`).
 
 ## Design
 
@@ -90,6 +90,7 @@ No VM tests. `nix flake check` runs all six.
 | `modules/pix/default.nix` | the host plane: command line, drive, reporter; the long header is the design |
 | `modules/pix/prom.jq` | `cimx status` as Prometheus text |
 | `modules/keeper/default.nix` | the keeper's socket and helper |
+| `modules/cimxtest/default.nix` | the cimx contract tests' disposable Gallery, socket-activated |
 | `lib/keeper-app/default.nix` | the keeper's helper as one Kubernetes application, as plain objects from the consumer's facts |
 | `pkgs/keeper-image/default.nix` | the keeper's helper as an OCI image for a node that imports images from the Nix store |
 | `checks/` | the checks above |

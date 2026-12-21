@@ -63,102 +63,105 @@ let
   '';
 in
 {
-  users.groups.${user} = { };
-  users.users.${user} = {
-    isSystemUser = true;
-    group = user;
-    inherit home;
-    createHome = true;
-    shell = "${pkgs.shadow}/bin/nologin";
-    subUidRanges = [
-      {
-        startUid = 800000;
-        count = 65536;
-      }
-    ];
-    subGidRanges = [
-      {
-        startGid = 800000;
-        count = 65536;
-      }
-    ];
-  };
+  config = lib.mkMerge [
+    {
+      users.groups.${user} = { };
+      users.users.${user} = {
+        isSystemUser = true;
+        group = user;
+        inherit home;
+        createHome = true;
+        shell = "${pkgs.shadow}/bin/nologin";
+        subUidRanges = [
+          {
+            startUid = 800000;
+            count = 65536;
+          }
+        ];
+        subGidRanges = [
+          {
+            startGid = 800000;
+            count = 65536;
+          }
+        ];
+      };
 
-  # An optional service: a run that fails is the test's, never srv's (no failed switch, no rejected target;
-  # hosts/srv/job-templates.nix). The switch only starts the socket; the check counts what the socket may start.
-  config = lib.mkIf (options ? nixnas.optionalServices) {
-    nixnas.optionalServices = [
-      "cimxtest.service"
-      "cimxtestpod.service"
-    ];
-  };
+      systemd.sockets.cimxtest = {
+        description = "The disposable Gallery of the cimx contract tests: a connection starts it";
+        wantedBy = [ "sockets.target" ];
+        socketConfig.ListenStream = "127.0.0.1:${toString port}";
+      };
 
-  systemd.sockets.cimxtest = {
-    description = "The disposable Gallery of the cimx contract tests: a connection starts it";
-    wantedBy = [ "sockets.target" ];
-    socketConfig.ListenStream = "127.0.0.1:${toString port}";
-  };
+      systemd.services.cimxtest = {
+        description = "Socket proxy to the disposable Gallery of the cimx contract tests; exits after 10 idle minutes";
+        requires = [ "cimxtestpod.service" ];
+        after = [ "cimxtestpod.service" ];
+        serviceConfig = {
+          ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:${toString backend}";
+          User = user;
+          Group = user;
+          PrivateTmp = true;
+          NoNewPrivileges = true;
+        };
+      };
 
-  systemd.services.cimxtest = {
-    description = "Socket proxy to the disposable Gallery of the cimx contract tests; exits after 10 idle minutes";
-    requires = [ "cimxtestpod.service" ];
-    after = [ "cimxtestpod.service" ];
-    serviceConfig = {
-      ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:${toString backend}";
-      User = user;
-      Group = user;
-      PrivateTmp = true;
-      NoNewPrivileges = true;
-    };
-  };
-
-  systemd.services.cimxtestpod = {
-    description = "The disposable Gallery of the cimx contract tests (rootless podman pod; removed with its volumes when stopped)";
-    # Needed only by the socket proxy: it stops with it, and a switch never starts or restarts it.
-    unitConfig.StopWhenUnneeded = true;
-    restartIfChanged = false;
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    # /run/wrappers FIRST: newuidmap and newgidmap must be the setuid wrappers (rootless podman run from a system unit).
-    path = [
-      "/run/wrappers"
-      pkgs.podman
-      pkgs.crun
-      pkgs.conmon
-      pkgs.fuse-overlayfs
-      pkgs.passt
-      pkgs.netavark
-      pkgs.aardvark-dns
-      pkgs.coreutils
-      pkgs.util-linux
-    ];
-    environment = {
-      HOME = home;
-      XDG_RUNTIME_DIR = runtime;
-    };
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      User = user;
-      Group = user;
-      RuntimeDirectory = "cimxtest";
-      RuntimeDirectoryMode = "0700";
-      WorkingDirectory = home;
-      ExecStart = start;
-      ExecStop = stop;
-      # The first start downloads the images (about 0.9 GB).
-      TimeoutStartSec = "30min";
-      Delegate = true; # the containers' cgroups sit below this unit's
-      KillMode = "mixed";
-      NoNewPrivileges = false; # newuidmap/newgidmap are setuid wrappers
-      ProtectHome = true;
-      InaccessiblePaths = [
-        "/solid/agents"
-        "/var/lib/rancher"
-        "/root"
-        "/etc/ssh"
-        "/run/secrets"
+      systemd.services.cimxtestpod = {
+        description = "The disposable Gallery of the cimx contract tests (rootless podman pod; removed with its volumes when stopped)";
+        # Needed only by the socket proxy: it stops with it, and a switch never starts or restarts it.
+        unitConfig.StopWhenUnneeded = true;
+        restartIfChanged = false;
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        # /run/wrappers FIRST: newuidmap and newgidmap must be the setuid wrappers (rootless podman run from a system unit).
+        path = [
+          "/run/wrappers"
+          pkgs.podman
+          pkgs.crun
+          pkgs.conmon
+          pkgs.fuse-overlayfs
+          pkgs.passt
+          pkgs.netavark
+          pkgs.aardvark-dns
+          pkgs.coreutils
+          pkgs.util-linux
+        ];
+        environment = {
+          HOME = home;
+          XDG_RUNTIME_DIR = runtime;
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = user;
+          Group = user;
+          RuntimeDirectory = "cimxtest";
+          RuntimeDirectoryMode = "0700";
+          WorkingDirectory = home;
+          ExecStart = start;
+          ExecStop = stop;
+          # The first start downloads the images (about 0.9 GB).
+          TimeoutStartSec = "30min";
+          Delegate = true; # the containers' cgroups sit below this unit's
+          KillMode = "mixed";
+          NoNewPrivileges = false; # newuidmap/newgidmap are setuid wrappers
+          ProtectHome = true;
+          InaccessiblePaths = [
+            "/solid/agents"
+            "/var/lib/rancher"
+            "/root"
+            "/etc/ssh"
+            "/run/secrets"
+          ];
+        };
+      };
+    }
+    # An optional service: a run that fails is the test's, never srv's (no failed switch, no rejected target;
+    # hosts/srv/job-templates.nix). The switch only starts the socket; the check counts what the socket may start.
+    (lib.optionalAttrs (options ? nixnas.optionalServices) {
+      nixnas.optionalServices = [
+        "cimxtest.service"
+        "cimxtestpod.service"
       ];
-    };
-  };
+    })
+  ];
 }
